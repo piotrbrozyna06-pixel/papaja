@@ -2,12 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:papaja/screens/crew_dashboard_screen.dart';
+import 'package:papaja/screens/crew_timer_category_screen.dart';
 import 'package:papaja/screens/manager_dashboard_screen.dart';
 import 'package:papaja/screens/role_selection_screen.dart';
+import 'package:papaja/screens/timer_list_screen.dart';
 
 abstract final class AppRoutes {
   static const home = '/';
   static const crew = '/crew';
+  static const crewTimers = '/crew/timers';
+  static const meatTimers = '/crew/timers/meat';
+  static const stickerTimers = '/crew/timers/stickers';
   static const manager = '/manager';
 }
 
@@ -27,6 +32,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state) => _transitionPage(
           key: state.pageKey,
           child: const CrewDashboardScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.crewTimers,
+        pageBuilder: (context, state) => _transitionPage(
+          key: state.pageKey,
+          child: const CrewTimerCategoryScreen(),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.meatTimers,
+        pageBuilder: (context, state) => _transitionPage(
+          key: state.pageKey,
+          child: const TimerListScreen(group: TimerGroup.meat),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.stickerTimers,
+        pageBuilder: (context, state) => _transitionPage(
+          key: state.pageKey,
+          child: const TimerListScreen(group: TimerGroup.stickers),
         ),
       ),
       GoRoute(

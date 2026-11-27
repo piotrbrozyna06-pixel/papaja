@@ -4,9 +4,10 @@ import 'package:papaja/core/theme/app_colors.dart';
 import 'package:papaja/core/theme/theme.dart';
 
 class AssistantAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const AssistantAppBar({super.key, required this.title});
+  const AssistantAppBar({super.key, required this.title, this.onBack});
 
   final String title;
+  final VoidCallback? onBack;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + 8);
@@ -21,7 +22,7 @@ class AssistantAppBar extends StatelessWidget implements PreferredSizeWidget {
           children: [
             IconButton(
               tooltip: 'Wróć',
-              onPressed: () => context.go('/'),
+              onPressed: onBack ?? () => context.go('/'),
               icon: const Icon(Icons.chevron_left_rounded, size: 28),
               style: IconButton.styleFrom(
                 foregroundColor: AppColors.accentBright,
