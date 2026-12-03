@@ -17,10 +17,7 @@ class TimerListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isMeat = group == TimerGroup.meat;
-    final ids = List.generate(
-      5,
-      (index) => '${isMeat ? 'meat' : 'sticker'}_${index + 1}',
-    );
+    final stickerIds = List.generate(5, (index) => 'sticker_${index + 1}');
 
     return AmbientBackground(
       child: Scaffold(
@@ -40,14 +37,134 @@ class TimerListScreen extends StatelessWidget {
                 mainAxisSpacing: 16,
                 childAspectRatio: 1,
               ),
-              itemCount: ids.length,
-              itemBuilder: (context, index) =>
-                  _StationTimerTile(timerId: ids[index]),
+              itemCount: isMeat ? meatTimerConfigs.length : stickerIds.length,
+              itemBuilder: (context, index) => isMeat
+                  ? _MeatTimerTile(config: meatTimerConfigs[index])
+                  : _StationTimerTile(timerId: stickerIds[index]),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _MeatTimerTile extends ConsumerWidget {
+  const _MeatTimerTile({required this.config});
+
+  final MeatTimerConfig config;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final timer = ref.watch(meatTimerProvider(config));
+    final isConfirmation =
+        timer.status == MeatTimerStatus.confirmStart ||
+        timer.status == MeatTimerStatus.confirmCancel;
+    final isDone = timer.status == MeatTimerStatus.done;
+    final label = switch (timer.status) {
+      MeatTimerStatus.idle => null,
+      MeatTimerStatus.confirmStart => 'Start?',
+      MeatTimerStatus.running => _formatTime(timer.remainingSeconds),
+      MeatTimerStatus.confirmCancel => 'Anulować?',
+      MeatTimerStatus.done => 'Czas upłynął!',
+    };
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('meat-timer-${config.id}'),
+        onTap: () => ref.read(meatTimerProvider(config).notifier).tap(),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+        child: Ink(
+          decoration: BoxDecoration(
+            color: isDone ? const Color(0xFFB3261E) : AppColors.surface,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            border: Border.all(
+              color: isConfirmation
+                  ? const Color(0xFFFF9F43)
+                  : isDone
+                  ? const Color(0xFFE24B43)
+                  : AppColors.surfaceBorder,
+              width: isConfirmation ? 3 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppTheme.radiusMd),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (!isDone) Image.asset(config.imageAsset, fit: BoxFit.cover),
+                ColoredBox(
+                  color: isDone
+                      ? const Color(0xFFB3261E)
+                      : timer.status == MeatTimerStatus.idle
+                      ? const Color(0x33000000)
+                      : const Color(0xB3000000),
+                ),
+                if (label != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: switch (timer.status) {
+                              MeatTimerStatus.confirmStart ||
+                              MeatTimerStatus.confirmCancel => const Color(
+                                0xFFFFB45E,
+                              ),
+                              MeatTimerStatus.running => AppColors.textPrimary,
+                              MeatTimerStatus.done => Colors.white,
+                              MeatTimerStatus.idle => AppColors.textPrimary,
+                            },
+                            fontSize: timer.status == MeatTimerStatus.running
+                                ? 34
+                                : 22,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Color(0xCC000000)],
+                      ),
+                    ),
+                    child: Text(
+                      config.name,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatTime(int totalSeconds) {
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 }
 
@@ -72,7 +189,8 @@ class _StationTimerTile extends ConsumerWidget {
     final isAwaitingConfirmation =
         timer.status == StationTimerStatus.awaitingStart ||
         timer.status == StationTimerStatus.awaitingCancel;
-    final isCounting = timer.status == StationTimerStatus.counting ||
+    final isCounting =
+        timer.status == StationTimerStatus.counting ||
         timer.status == StationTimerStatus.awaitingCancel;
 
     return Material(
@@ -103,8 +221,9 @@ class _StationTimerTile extends ConsumerWidget {
                     color: switch (timer.status) {
                       StationTimerStatus.counting => AppColors.accentBright,
                       StationTimerStatus.awaitingStart ||
-                      StationTimerStatus.awaitingCancel =>
-                        const Color(0xFFFFB45E),
+                      StationTimerStatus.awaitingCancel => const Color(
+                        0xFFFFB45E,
+                      ),
                       _ => AppColors.textPrimary,
                     },
                     fontSize: isCounting ? 30 : 22,
