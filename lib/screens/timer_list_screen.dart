@@ -29,12 +29,22 @@ class TimerListScreen extends StatelessWidget {
           title: isMeat ? 'Timery - Mięso' : 'Timery - Naklejki',
           onBack: () => context.pop(),
         ),
-        body: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-          itemCount: ids.length,
-          separatorBuilder: (context, index) => const SizedBox(height: 12),
-          itemBuilder: (context, index) =>
-              _StationTimerTile(timerId: ids[index]),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: GridView.builder(
+              padding: const EdgeInsets.all(24),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 1,
+              ),
+              itemCount: ids.length,
+              itemBuilder: (context, index) =>
+                  _StationTimerTile(timerId: ids[index]),
+            ),
+          ),
         ),
       ),
     );
@@ -51,136 +61,62 @@ class _StationTimerTile extends ConsumerWidget {
     final timer = ref.watch(
       stationTimersProvider.select((timers) => timers[timerId]!),
     );
+    final label = switch (timer.status) {
+      StationTimerStatus.ready => timer.name,
+      StationTimerStatus.awaitingStart => 'Start?',
+      StationTimerStatus.counting =>
+        '00:${timer.remainingSeconds.toString().padLeft(2, '0')}',
+      StationTimerStatus.awaitingCancel => 'Anulować?',
+      StationTimerStatus.completed => 'Upłynął czas!',
+    };
+    final isAwaitingConfirmation =
+        timer.status == StationTimerStatus.awaitingStart ||
+        timer.status == StationTimerStatus.awaitingCancel;
+    final isCounting = timer.status == StationTimerStatus.counting ||
+        timer.status == StationTimerStatus.awaitingCancel;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => _handleTap(context, ref, timer),
+        onTap: () => ref.read(stationTimersProvider.notifier).tap(timerId),
         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
         child: Ink(
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(AppTheme.radiusMd),
-            border: Border.all(color: AppColors.surfaceBorder),
+            border: Border.all(
+              color: isAwaitingConfirmation
+                  ? const Color(0xFFFF9F43)
+                  : AppColors.surfaceBorder,
+              width: isAwaitingConfirmation ? 3 : 1,
+            ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-            child: Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.iconWell,
-                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-                    border: Border.all(color: AppColors.borderBright),
-                  ),
-                  child: const Icon(
-                    Icons.timer_outlined,
-                    color: AppColors.accentBright,
-                    size: 23,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        timer.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _statusLabel(timer),
-                        style: TextStyle(
-                          color: timer.status == StationTimerStatus.completed
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                          fontSize: 14,
-                          fontWeight:
-                              timer.status == StationTimerStatus.completed
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: switch (timer.status) {
+                      StationTimerStatus.counting => AppColors.accentBright,
+                      StationTimerStatus.awaitingStart ||
+                      StationTimerStatus.awaitingCancel =>
+                        const Color(0xFFFFB45E),
+                      _ => AppColors.textPrimary,
+                    },
+                    fontSize: isCounting ? 30 : 22,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                if (timer.status == StationTimerStatus.counting)
-                  Text(
-                    '00:${timer.remainingSeconds.toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                      color: AppColors.accentBright,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  )
-                else
-                  Icon(
-                    timer.status == StationTimerStatus.completed
-                        ? Icons.check_circle_outline_rounded
-                        : Icons.play_circle_outline_rounded,
-                    color: AppColors.accentBright,
-                    size: 28,
-                  ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
-  }
-
-  String _statusLabel(StationTimer timer) {
-    return switch (timer.status) {
-      StationTimerStatus.ready => 'Gotowy',
-      StationTimerStatus.counting => 'Odlicza',
-      StationTimerStatus.completed => 'Upłynął czas!',
-    };
-  }
-
-  Future<void> _handleTap(
-    BuildContext context,
-    WidgetRef ref,
-    StationTimer timer,
-  ) async {
-    if (timer.status == StationTimerStatus.completed) return;
-
-    final isRunning = timer.status == StationTimerStatus.counting;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isRunning ? 'Anuluj timer' : 'Czy wystartować timer?'),
-        content: Text(
-          isRunning
-              ? 'Czy na pewno anulować timer ${timer.name}?'
-              : 'Timer ${timer.name} będzie odliczał 10 sekund.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Wróć'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isRunning ? 'Anuluj timer' : 'Start'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-    if (isRunning) {
-      ref.read(stationTimersProvider.notifier).cancel(timer.id);
-    } else {
-      ref.read(stationTimersProvider.notifier).start(timer.id);
-    }
   }
 }

@@ -2,7 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum StationTimerStatus { ready, counting, completed }
+enum StationTimerStatus {
+  ready,
+  awaitingStart,
+  counting,
+  awaitingCancel,
+  completed,
+}
 
 class StationTimer {
   const StationTimer({
@@ -34,11 +40,19 @@ final stationTimersProvider =
 
 class StationTimersController extends Notifier<Map<String, StationTimer>> {
   static const duration = Duration(seconds: 10);
+  static const confirmationTimeout = Duration(seconds: 3);
   Timer? _ticker;
+  final Map<String, Timer> _confirmationTimers = {};
 
   @override
   Map<String, StationTimer> build() {
-    ref.onDispose(() => _ticker?.cancel());
+    ref.onDispose(() {
+      _ticker?.cancel();
+      for (final timer in _confirmationTimers.values) {
+        timer.cancel();
+      }
+      _confirmationTimers.clear();
+    });
 
     final timers = <String, StationTimer>{};
     for (var index = 1; index <= 5; index++) {
@@ -60,32 +74,65 @@ class StationTimersController extends Notifier<Map<String, StationTimer>> {
     return timers;
   }
 
-  void start(String id) {
+  void tap(String id) {
     final timer = state[id];
-    if (timer == null || timer.status != StationTimerStatus.ready) return;
+    if (timer == null) return;
 
-    state = {
-      ...state,
-      id: timer.copyWith(
+    switch (timer.status) {
+      case StationTimerStatus.ready:
+        _setTimer(timer.copyWith(status: StationTimerStatus.awaitingStart));
+      case StationTimerStatus.awaitingStart:
+        _start(timer);
+      case StationTimerStatus.counting:
+        _setTimer(timer.copyWith(status: StationTimerStatus.awaitingCancel));
+        _scheduleCancelConfirmationTimeout(id);
+      case StationTimerStatus.awaitingCancel:
+        _cancel(timer);
+      case StationTimerStatus.completed:
+        return;
+    }
+  }
+
+  void _start(StationTimer timer) {
+    _cancelConfirmationTimers(timer.id);
+    _setTimer(
+      timer.copyWith(
         status: StationTimerStatus.counting,
         remainingSeconds: duration.inSeconds,
       ),
-    };
+    );
     _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
-  void cancel(String id) {
-    final timer = state[id];
-    if (timer == null || timer.status != StationTimerStatus.counting) return;
-
-    state = {
-      ...state,
-      id: timer.copyWith(
+  void _cancel(StationTimer timer) {
+    _cancelConfirmationTimers(timer.id);
+    _setTimer(
+      timer.copyWith(
         status: StationTimerStatus.ready,
         remainingSeconds: duration.inSeconds,
       ),
-    };
+    );
     _stopTickerWhenIdle();
+  }
+
+  void _setTimer(StationTimer timer) {
+    state = {...state, timer.id: timer};
+  }
+
+  void _scheduleCancelConfirmationTimeout(String id) {
+    _cancelConfirmationTimers(id);
+    _confirmationTimers[id] = Timer(confirmationTimeout, () {
+      _confirmationTimers.remove(id);
+      final timer = state[id];
+      if (timer == null || timer.status != StationTimerStatus.awaitingCancel) {
+        return;
+      }
+      _setTimer(timer.copyWith(status: StationTimerStatus.counting));
+    });
+  }
+
+  void _cancelConfirmationTimers(String id) {
+    _confirmationTimers.remove(id)?.cancel();
   }
 
   void _tick() {
@@ -94,12 +141,14 @@ class StationTimersController extends Notifier<Map<String, StationTimer>> {
 
     for (final entry in state.entries) {
       final timer = entry.value;
-      if (timer.status != StationTimerStatus.counting) {
+      if (timer.status != StationTimerStatus.counting &&
+          timer.status != StationTimerStatus.awaitingCancel) {
         updated[entry.key] = timer;
         continue;
       }
 
       if (timer.remainingSeconds <= 1) {
+        _cancelConfirmationTimers(timer.id);
         updated[entry.key] = timer.copyWith(
           status: StationTimerStatus.completed,
           remainingSeconds: 0,
@@ -119,7 +168,9 @@ class StationTimersController extends Notifier<Map<String, StationTimer>> {
 
   void _stopTickerWhenIdle() {
     final hasRunningTimer = state.values.any(
-      (timer) => timer.status == StationTimerStatus.counting,
+      (timer) =>
+          timer.status == StationTimerStatus.counting ||
+          timer.status == StationTimerStatus.awaitingCancel,
     );
     if (!hasRunningTimer) {
       _ticker?.cancel();
