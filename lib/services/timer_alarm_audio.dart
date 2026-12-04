@@ -1,22 +1,23 @@
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:just_audio/just_audio.dart';
 
 abstract interface class TimerAlarmAudio {
-  Future<void> playLoop();
+  Future<void> playLoop(String assetPath);
   Future<void> stop();
   Future<void> dispose();
 }
 
-class AudioPlayersTimerAlarm implements TimerAlarmAudio {
-  AudioPlayersTimerAlarm({AudioPlayer? player})
+class JustAudioTimerAlarm implements TimerAlarmAudio {
+  JustAudioTimerAlarm({AudioPlayer? player})
     : _player = player ?? AudioPlayer();
 
   final AudioPlayer _player;
 
   @override
-  Future<void> playLoop() async {
-    await _player.setReleaseMode(ReleaseMode.loop);
-    await _player.play(AssetSource('audio/alarm.mp3'), volume: 1);
+  Future<void> playLoop(String assetPath) async {
+    await _player.setAsset(assetPath);
+    await _player.setLoopMode(LoopMode.one);
+    await _player.play();
   }
 
   @override
@@ -30,5 +31,5 @@ typedef TimerAlarmAudioFactory = TimerAlarmAudio Function(String timerId);
 
 final timerAlarmAudioFactoryProvider = Provider<TimerAlarmAudioFactory>(
   (ref) =>
-      (_) => AudioPlayersTimerAlarm(),
+      (_) => JustAudioTimerAlarm(),
 );

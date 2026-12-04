@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:papaja/core/theme/app_colors.dart';
 import 'package:papaja/core/theme/theme.dart';
 import 'package:papaja/providers/timer_provider.dart';
+import 'package:papaja/providers/timer_alarm_sound_provider.dart';
 import 'package:papaja/widgets/ambient_background.dart';
 import 'package:papaja/widgets/assistant_app_bar.dart';
 
@@ -25,6 +26,17 @@ class TimerListScreen extends StatelessWidget {
         appBar: AssistantAppBar(
           title: isMeat ? 'Timery - Mięso' : 'Timery - Naklejki',
           onBack: () => context.pop(),
+          action: isMeat
+              ? IconButton(
+                  key: const Key('timer-settings-button'),
+                  tooltip: 'Ustawienia dźwięku',
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const _TimerAlarmSettingsDialog(),
+                  ),
+                  icon: const Icon(Icons.settings),
+                )
+              : null,
         ),
         body: Center(
           child: ConstrainedBox(
@@ -45,6 +57,100 @@ class TimerListScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TimerAlarmSettingsDialog extends ConsumerStatefulWidget {
+  const _TimerAlarmSettingsDialog();
+
+  @override
+  ConsumerState<_TimerAlarmSettingsDialog> createState() =>
+      _TimerAlarmSettingsDialogState();
+}
+
+class _TimerAlarmSettingsDialogState
+    extends ConsumerState<_TimerAlarmSettingsDialog> {
+  String? _selectedSoundId;
+  String? _saveError;
+  bool _isSaving = false;
+
+  Future<void> _save() async {
+    final soundId =
+        _selectedSoundId ?? ref.read(timerAlarmSoundProvider).requireValue.id;
+
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
+    try {
+      await ref.read(timerAlarmSoundProvider.notifier).selectSound(soundId);
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveError = 'Nie udało się zapisać ustawienia: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final soundState = ref.watch(timerAlarmSoundProvider);
+    return AlertDialog(
+      title: const Text('Ustawienia Dzwonka'),
+      content: SizedBox(
+        width: 360,
+        child: soundState.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => Text('Nie udało się wczytać ustawień: $error'),
+          data: (selectedSound) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSoundId ?? selectedSound.id,
+                decoration: const InputDecoration(labelText: 'Dzwonek timerów'),
+                items: [
+                  for (final sound
+                      in ref.read(timerAlarmSoundsProvider).requireValue)
+                    DropdownMenuItem(value: sound.id, child: Text(sound.label)),
+                ],
+                onChanged: _isSaving
+                    ? null
+                    : (soundId) => setState(() {
+                        _selectedSoundId = soundId;
+                        _saveError = null;
+                      }),
+              ),
+              if (_saveError != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _saveError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Anuluj'),
+        ),
+        FilledButton(
+          onPressed: soundState.hasValue && !_isSaving ? _save : null,
+          child: _isSaving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Zapisz'),
+        ),
+      ],
     );
   }
 }
@@ -93,7 +199,9 @@ class _MeatTimerTile extends ConsumerWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (!isDone) Image.asset(config.imageAsset, fit: BoxFit.cover),
+                if (!isDone)
+                  if (config.imageAsset case final imageAsset?)
+                    Image.asset(imageAsset, fit: BoxFit.cover),
                 ColoredBox(
                   color: isDone
                       ? const Color(0xFFB3261E)

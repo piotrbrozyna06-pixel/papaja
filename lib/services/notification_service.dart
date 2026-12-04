@@ -9,7 +9,7 @@ const String fryTimerChannelId = 'fry_timers';
 const String holdingExpiryChannelId = 'holding_expiry';
 
 /// Channel used for completed meat timers.
-const String meatTimerChannelId = 'meat_timers';
+const String meatTimerChannelId = 'meat_timer_v2';
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final service = NotificationService();
@@ -64,10 +64,11 @@ class NotificationService {
         await android?.createNotificationChannel(
           const AndroidNotificationChannel(
             meatTimerChannelId,
-            'Timery mięsa',
+            'Timery mięsa — dźwięk alarmu',
             description: 'Powiadomienia o zakończonych timerach mięsa',
-            importance: Importance.high,
+            importance: Importance.max,
             playSound: true,
+            sound: RawResourceAndroidNotificationSound('alarm1'),
             enableVibration: true,
           ),
         );
@@ -100,11 +101,12 @@ class NotificationService {
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           meatTimerChannelId,
-          'Timery mięsa',
+          'Timery mięsa — dźwięk alarmu',
           channelDescription: 'Powiadomienia o zakończonych timerach mięsa',
-          importance: Importance.high,
+          importance: Importance.max,
           priority: Priority.high,
           playSound: true,
+          sound: RawResourceAndroidNotificationSound('alarm1'),
           enableVibration: true,
         ),
         iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),

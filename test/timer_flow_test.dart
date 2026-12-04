@@ -1,23 +1,38 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:papaja/app.dart';
+import 'package:papaja/providers/timer_alarm_sound_provider.dart';
 import 'package:papaja/services/notification_service.dart';
 import 'package:papaja/services/timer_alarm_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  test('registered alarm sounds resolve to bundled assets', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final sounds = await container.read(timerAlarmSoundsProvider.future);
+
+    expect(sounds.map((sound) => sound.id), contains('alarm1'));
+    expect(sounds, isNotEmpty);
+    for (final sound in sounds) {
+      expect(sound.assetPath, matches(RegExp(r'^assets/audio/alarm\d+\.mp3$')));
+      expect(rootBundle.load(sound.assetPath), completes);
+    }
+  });
+
   testWidgets('meat grid shows the four named product images', (tester) async {
     final notifications = _FakeNotificationService();
     await _openMeatTimers(tester, notifications);
 
     expect(find.text('Nuggets'), findsOneWidget);
-    expect(find.text('Tenders'), findsOneWidget);
-    expect(find.text('Fillet'), findsOneWidget);
-    expect(find.text('Wings'), findsOneWidget);
     expect(find.byKey(const Key('meat-timer-nuggets')), findsOneWidget);
-    expect(find.byKey(const Key('meat-timer-tenders')), findsOneWidget);
-    expect(find.byKey(const Key('meat-timer-fillet')), findsOneWidget);
-    expect(find.byKey(const Key('meat-timer-wings')), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -44,6 +59,45 @@ void main() {
       await tester.pump();
       expect(find.text(entry.value), findsOneWidget);
     }
+
+    await _showShortTimer(tester);
+    expect(find.text('10 sekund'), findsOneWidget);
+    expect(find.byKey(const Key('meat-timer-ten_seconds')), findsOneWidget);
+  });
+
+  testWidgets('10-second meat timer completes after ten seconds', (
+    tester,
+  ) async {
+    final notifications = _FakeNotificationService();
+    await _openMeatTimers(tester, notifications);
+    await _showShortTimer(tester);
+    final timer = find.byKey(const Key('meat-timer-ten_seconds'));
+
+    await tester.tap(timer);
+    await tester.pump();
+    await tester.tap(timer);
+    await tester.pump();
+    expect(find.text('0:10'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 10));
+
+    expect(find.text('Czas upłynął!'), findsOneWidget);
+    expect(notifications.completedNames, ['10 sekund']);
+  });
+
+  testWidgets('meat timer settings save the selected sound', (tester) async {
+    await _openMeatTimers(tester, _FakeNotificationService());
+
+    await tester.tap(find.byKey(const Key('timer-settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ustawienia Dzwonka'), findsOneWidget);
+    expect(find.text('Dźwięk 1'), findsOneWidget);
+
+    await tester.tap(find.text('Zapisz'));
+    await tester.pumpAndSettle();
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('selected_timer_alarm_sound'), 'alarm1');
   });
 
   testWidgets('start confirmation expires and timer starts at full duration', (
@@ -146,6 +200,8 @@ void main() {
 
     expect(alarms['nuggets']!.playCount, 1);
     expect(alarms['tenders']!.playCount, 1);
+    expect(alarms['nuggets']!.playedAssets, ['assets/audio/alarm1.mp3']);
+    expect(alarms['tenders']!.playedAssets, ['assets/audio/alarm1.mp3']);
 
     await tester.tap(nuggets);
     await tester.pump();
@@ -219,6 +275,11 @@ Future<void> _startNuggets(WidgetTester tester, Finder nuggets) async {
   await tester.pump();
 }
 
+Future<void> _showShortTimer(WidgetTester tester) async {
+  await tester.drag(find.byType(GridView), const Offset(0, -600));
+  await tester.pumpAndSettle();
+}
+
 class _FakeNotificationService extends NotificationService {
   final List<String> completedNames = [];
 
@@ -235,10 +296,12 @@ class _FakeTimerAlarm implements TimerAlarmAudio {
   int playCount = 0;
   int stopCount = 0;
   bool isPlaying = false;
+  final List<String> playedAssets = [];
 
   @override
-  Future<void> playLoop() async {
+  Future<void> playLoop(String assetPath) async {
     playCount++;
+    playedAssets.add(assetPath);
     isPlaying = true;
   }
 

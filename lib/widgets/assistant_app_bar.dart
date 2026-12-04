@@ -4,10 +4,16 @@ import 'package:papaja/core/theme/app_colors.dart';
 import 'package:papaja/core/theme/theme.dart';
 
 class AssistantAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const AssistantAppBar({super.key, required this.title, this.onBack});
+  const AssistantAppBar({
+    super.key,
+    required this.title,
+    this.onBack,
+    this.action,
+  });
 
   final String title;
   final VoidCallback? onBack;
+  final Widget? action;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight + 8);
@@ -46,6 +52,7 @@ class AssistantAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
             ),
+            ?action,
           ],
         ),
       ),

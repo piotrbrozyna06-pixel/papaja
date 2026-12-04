@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:papaja/services/notification_service.dart';
 import 'package:papaja/services/timer_alarm_audio.dart';
+import 'package:papaja/providers/timer_alarm_sound_provider.dart';
 
 class MeatTimerConfig {
   const MeatTimerConfig({
@@ -15,7 +16,7 @@ class MeatTimerConfig {
 
   final String id;
   final String name;
-  final String imageAsset;
+  final String? imageAsset;
   final Duration duration;
 }
 
@@ -43,6 +44,12 @@ const meatTimerConfigs = [
     name: 'Wings',
     imageAsset: 'assets/images/wings.jpeg',
     duration: Duration(minutes: 7),
+  ),
+  MeatTimerConfig(
+    id: 'ten_seconds',
+    name: '10 sekund',
+    imageAsset: null,
+    duration: Duration(seconds: 10),
   ),
 ];
 
@@ -182,7 +189,13 @@ class MeatTimerController extends Notifier<MeatTimerState> {
 
   Future<void> _playAlarm(int generation) async {
     try {
-      await _alarmAudio.playLoop();
+      final sound = await ref.read(timerAlarmSoundProvider.future);
+      if (_disposed ||
+          generation != _alarmGeneration ||
+          state.status != MeatTimerStatus.done) {
+        return;
+      }
+      await _alarmAudio.playLoop(sound.assetPath);
       if (_disposed) return;
       if (generation != _alarmGeneration ||
           state.status != MeatTimerStatus.done) {
